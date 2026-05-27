@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beschikbaarheid</title>
+  <style>
+    :root{
+      --bg:#000;
+      --panel:#1f1f1f;
+      --text:#f5f5f5;
+      --muted:#bdbdbd;
+      --green:#2e7d32;
+      --red:#c84b4b;
+      --accent:#2f86ff;
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background:var(--bg);
+      color:var(--text);
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    }
+
+    .app{
+      max-width:900px;
+      margin:0 auto;
+      padding:28px 16px 40px;
+    }
+
+    h1{
+      text-align:center;
+      font-size:34px;
+      margin:36px 0 22px;
+    }
+
+    .tabs{
+      display:flex;
+      background:var(--panel);
+      border-radius:14px;
+      overflow:hidden;
+      max-width:640px;
+      margin:0 auto 18px;
+    }
+
+    .tab{
+      flex:1;
+      padding:15px 10px;
+      border:0;
+      background:var(--panel);
+      color:var(--text);
+      font-weight:700;
+      letter-spacing:.04em;
+      cursor:pointer;
+    }
+
+    .tab.active{
+      background:#666;
+    }
+
+    .toolbar{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      max-width:640px;
+      margin:0 auto 18px;
+      font-size:22px;
+    }
+
+    .toolbar button{
+      background:none;
+      border:0;
+      color:var(--accent);
+      font-size:38px;
+      line-height:1;
+      cursor:pointer;
+      padding:0 8px;
+    }
+
+    #monthLabel{
+      text-transform:lowercase;
+      font-size:22px;
+    }
+
+    .room{
+      margin-bottom:28px;
+    }
+
+    .roomname{
+      font-size:24px;
+      margin:14px 0 10px;
+    }
+
+    .weekdays,
+    .days{
+      display:grid;
+      grid-template-columns:repeat(7,1fr);
+      gap:5px;
+    }
+
+    .weekdays{
+      margin-bottom:8px;
+    }
+
+    .weekday{
+      text-align:center;
+      color:var(--muted);
+      font-size:18px;
+      padding:3px 0;
+    }
+
+    .day,
+    .empty{
+      height:34px;
+      border-radius:18px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:17px;
+    }
+
+    .day{
+      color:#fff;
+      font-weight:500;
+    }
+
+    .green{background:var(--green)}
+    .red{background:var(--red)}
+    .empty{background:transparent}
+
+    .legend{
+      max-width:640px;
+      margin:20px auto 0;
+      display:flex;
+      gap:18px;
+      justify-content:center;
+      color:var(--muted);
+      font-size:15px;
+    }
+
+    .legend i{
+      display:inline-block;
+      width:12px;
+      height:12px;
+      border-radius:50%;
+      margin-right:6px;
+      vertical-align:middle;
+    }
+
+    .hidden{display:none}
+
+    .list{
+      max-width:640px;
+      margin:0 auto;
+      border-top:1px solid #222;
+    }
+
+    .listrow{
+      padding:14px 0;
+      border-bottom:1px solid #222;
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+    }
+
+    .listrow span{
+      color:var(--muted);
+      font-size:14px;
+    }
+
+    @media (max-width:700px){
+      h1{font-size:28px}
+      #monthLabel{font-size:18px}
+      .toolbar button{font-size:34px}
+      .roomname{font-size:20px}
+      .weekday{font-size:14px}
+      .day,.empty{height:30px;font-size:14px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Beschikbaarheid</h1>
+
+    <div class="tabs">
+      <button class="tab active" data-view="calendar">KALENDER</button>
+      <button class="tab" data-view="list">LIJST</button>
+    </div>
+
+    <div class="toolbar">
+      <button id="prev" aria-label="Vorige maand">‹</button>
+      <div id="monthLabel"></div>
+      <button id="next" aria-label="Volgende maand">›</button>
+    </div>
+
+    <div id="calendarView"></div>
+    <div id="listView" class="hidden"></div>
+
+    <div class="legend">
+      <span><i class="green"></i> Vrij</span>
+      <span><i class="red"></i> Bezet</span>
+    </div>
+  </div>
+
+  <script>
+    const rooms = [
+      {
+        name: "Studio 1",
+        days: [
+          "red","red","red","green","green","green","green",
+          "red","red","green","green","green","green","red",
+          "green","green","red","red","red","green","green",
+          "red","red","green","green","green","green","red",
+          "red","red"
+        ]
+      },
+      {
+        name: "Studio 2",
+        days: [
+          "green","green","green","red","red","red","green",
+          "green","green","green","green","green","red","red",
+          "green","green","red","red","green","green","green",
+          "green","green","red","red","red","red","green",
+          "green","red"
+        ]
+      }
+    ];
+
+    const monthNames = [
+      "januari","februari","maart","april","mei","juni",
+      "juli","augustus","september","oktober","november","december"
+    ];
+
+    const weekDays = ["M","D","W","D","V","Z","Z"];
+
+    const state = {
+      year: 2026,
+      month: 5,
+      view: "calendar"
+    };
+
+    const monthLabel = document.getElementById("monthLabel");
+    const calendarView = document.getElementById("calendarView");
+    const listView = document.getElementById("listView");
+    const prevBtn = document.getElementById("prev");
+    const nextBtn = document.getElementById("next");
+
+    function daysInMonth(year, month){
+      return new Date(year, month + 1, 0).getDate();
+    }
+
+    function firstDayOffsetMonday(year, month){
+      const day = new Date(year, month, 1).getDay();
+      return (day + 6) % 7;
+    }
+
+    function render(){
+      monthLabel.textContent = `${monthNames[state.month]} ${state.year}`;
+      calendarView.innerHTML = "";
+      listView.innerHTML = "";
+
+      if(state.view === "calendar"){
+        rooms.forEach(room => {
+          const roomDiv = document.createElement("div");
+          roomDiv.className = "room";
+
+          const name = document.createElement("div");
+          name.className = "roomname";
+          name.textContent = room.name;
+          roomDiv.appendChild(name);
+
+          const weekdays = document.createElement("div");
+          weekdays.className = "weekdays";
+          weekDays.forEach(w => {
+            const el = document.createElement("div");
+            el.className = "weekday";
+            el.textContent = w;
+            weekdays.appendChild(el);
+          });
+          roomDiv.appendChild(weekdays);
+
+          const days = document.createElement("div");
+          days.className = "days";
+
+          const offset = firstDayOffsetMonday(state.year, state.month);
+          const totalDays = daysInMonth(state.year, state.month);
+
+          for(let i = 0; i < offset; i++){
+            const empty = document.createElement("div");
+            empty.className = "empty";
+            days.appendChild(empty);
+          }
+
+          for(let d = 1; d <= totalDays; d++){
+            const cell = document.createElement("div");
+            const status = room.days[d - 1] || "green";
+            cell.className = `day ${status}`;
+            cell.textContent = d;
+            days.appendChild(cell);
+          }
+
+          roomDiv.appendChild(days);
+          calendarView.appendChild(roomDiv);
+        });
+
+        calendarView.classList.remove("hidden");
+        listView.classList.add("hidden");
+      } else {
+        rooms.forEach(room => {
+          const row = document.createElement("div");
+          row.className = "listrow";
+          row.innerHTML = `<strong>${room.name}</strong><span>Beschikbaarheid handmatig ingesteld voor ${monthNames[state.month]} ${state.year}</span>`;
+          listView.appendChild(row);
+        });
+
+        listView.classList.remove("hidden");
+        calendarView.classList.add("hidden");
+      }
+    }
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.view = btn.dataset.view;
+        render();
+      });
+    });
+
+    prevBtn.addEventListener("click", () => {
+      state.month--;
+      if(state.month < 0){
+        state.month = 11;
+        state.year--;
+      }
+      render();
+    });
+
+    nextBtn.addEventListener("click", () => {
+      state.month++;
+      if(state.month > 11){
+        state.month = 0;
+        state.year++;
+      }
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
